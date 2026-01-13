@@ -12,7 +12,7 @@ class HistoryScreen extends StatefulWidget {
 
 class _HistoryScreenState extends State<HistoryScreen> {
   late Future<List<dynamic>> _historyFuture;
-  List<MenuItem> _menuList = []; // Danh sách món ăn từ Server
+  List<MenuItem> _menuList = [];
 
   @override
   void initState() {
@@ -27,12 +27,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
     });
   }
 
-  // Tải danh sách món ăn sẵn
   void _loadMenuForSelection() async {
     _menuList = await ApiService.fetchMenu();
   }
 
-  // Hàm Hủy đơn
   void _cancelOrder(int id) async {
     final confirm = await showDialog(
       context: context,
@@ -48,39 +46,36 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
     if (confirm == true) {
       final success = await ApiService.cancelReservation(id);
+      
+      // --- CHECK MOUNTED ---
+      if (!mounted) return;
+
       if (success) {
         _loadHistory();
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Đã hủy đơn thành công")));
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Đã hủy đơn thành công")));
       }
     }
   }
 
-  // --- HÀM GỌI MÓN (ĐÃ NÂNG CẤP: CHỌN NHIỀU MÓN) ---
   void _orderFood(int reservationId) {
-    // Map lưu trữ số lượng: Key = ID món, Value = Số lượng
     Map<int, int> selectedItems = {}; 
 
     showModalBottomSheet(
       context: context,
-      isScrollControlled: true, // Để popup full chiều cao nếu cần
+      isScrollControlled: true,
       builder: (context) {
-        // Dùng StatefulBuilder để cập nhật giao diện bên trong BottomSheet
         return StatefulBuilder(
           builder: (BuildContext context, StateSetter setSheetState) {
-            
-            // Tính tổng món đã chọn
             int totalCount = 0;
             selectedItems.forEach((key, value) => totalCount += value);
 
             return Container(
               padding: const EdgeInsets.all(16),
-              height: MediaQuery.of(context).size.height * 0.7, // Chiếm 70% màn hình
+              height: MediaQuery.of(context).size.height * 0.7,
               child: Column(
                 children: [
                   const Text("Chọn món ăn", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 10),
-                  
-                  // Danh sách món ăn
                   Expanded(
                     child: ListView.builder(
                       itemCount: _menuList.length,
@@ -102,7 +97,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                // Nút Trừ
                                 if (qty > 0)
                                   IconButton(
                                     icon: const Icon(Icons.remove_circle, color: Colors.red),
@@ -113,12 +107,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                       });
                                     },
                                   ),
-                                
-                                // Số lượng
                                 if (qty > 0)
                                   Text("$qty", style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-
-                                // Nút Cộng
                                 IconButton(
                                   icon: const Icon(Icons.add_circle, color: Colors.green),
                                   onPressed: () {
@@ -134,22 +124,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       },
                     ),
                   ),
-
                   const SizedBox(height: 10),
-                  
-                  // Nút Xác nhận gửi đơn
                   SizedBox(
                     width: double.infinity,
                     height: 50,
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(backgroundColor: totalCount > 0 ? Colors.green : Colors.grey),
                       onPressed: totalCount == 0 ? null : () async {
-                        Navigator.pop(context); // Đóng popup
-                        
-                        // Hiển thị loading
+                        Navigator.pop(context);
                         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Đang gửi yêu cầu...")));
 
-                        // Gửi từng món lên Server (Chạy song song)
                         List<Future> requests = [];
                         selectedItems.forEach((menuId, quantity) {
                           if (quantity > 0) {
@@ -157,12 +141,14 @@ class _HistoryScreenState extends State<HistoryScreen> {
                           }
                         });
 
-                        // Đợi tất cả request xong
                         await Future.wait(requests);
 
-                        // Reload lại lịch sử
+                        // --- CHECK MOUNTED ---
+                        if (!mounted) return;
+
                         _loadHistory();
-                        if(mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Đã thêm các món vào đơn!")));
+                        // ignore: use_build_context_synchronously
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Đã thêm các món vào đơn!")));
                       },
                       child: Text("XÁC NHẬN GỌI ($totalCount MÓN)", style: const TextStyle(color: Colors.white, fontSize: 16)),
                     ),
@@ -215,7 +201,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   child: ExpansionTile(
                     leading: Container(
                       padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(color: _getStatusColor(status).withOpacity(0.2), borderRadius: BorderRadius.circular(8)),
+                      decoration: BoxDecoration(
+                        // --- SỬA LỖI: withOpacity -> withValues ---
+                        color: _getStatusColor(status).withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(8)
+                      ),
                       child: Icon(isCancelled ? Icons.cancel : Icons.restaurant, color: _getStatusColor(status)),
                     ),
                     title: Text(
@@ -264,7 +254,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
                             ),
                             const SizedBox(height: 15),
                             
-                            // NÚT THAO TÁC
                             if (!isCancelled && status != 'completed')
                               Row(
                                 children: [
@@ -273,7 +262,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                       onPressed: () => _orderFood(order['id']),
                                       style: ElevatedButton.styleFrom(backgroundColor: Colors.green, foregroundColor: Colors.white),
                                       icon: const Icon(Icons.add_shopping_cart),
-                                      label: const Text("GỌI MÓN (Chọn nhiều)"),
+                                      label: const Text("GỌI MÓN"),
                                     ),
                                   ),
                                   const SizedBox(width: 10),

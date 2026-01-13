@@ -26,6 +26,7 @@ class MenuScreen extends StatefulWidget {
 
 class _MenuScreenState extends State<MenuScreen> {
   late Future<List<MenuItem>> _menuFuture;
+  final TextEditingController _searchController = TextEditingController(); // Controller cho ô tìm kiếm
 
   @override
   void initState() {
@@ -33,10 +34,10 @@ class _MenuScreenState extends State<MenuScreen> {
     _loadMenu();
   }
 
-  // Hàm tải dữ liệu (Tách ra để dùng lại khi Refresh)
-  void _loadMenu() {
+  // Hàm tải dữ liệu (Có hỗ trợ tìm kiếm)
+  void _loadMenu([String? query]) {
     setState(() {
-      _menuFuture = ApiService.fetchMenu();
+      _menuFuture = ApiService.fetchMenu(query: query);
     });
   }
 
@@ -132,9 +133,12 @@ class _MenuScreenState extends State<MenuScreen> {
               tooltip: "Lịch sử đặt bàn",
             ),
 
-          // Nút Refresh
+          // Nút Refresh (Xóa tìm kiếm và load lại)
           IconButton(
-            onPressed: _loadMenu,
+            onPressed: () {
+              _searchController.clear();
+              _loadMenu();
+            },
             icon: const Icon(Icons.refresh, color: Colors.white),
             tooltip: "Tải lại",
           ),
@@ -148,168 +152,204 @@ class _MenuScreenState extends State<MenuScreen> {
         ],
       ),
 
-      // --- BODY: DANH SÁCH MÓN ---
-      body: FutureBuilder<List<MenuItem>>(
-        future: _menuFuture,
-        builder: (context, snapshot) {
-          // 1. Đang tải
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-
-          // 2. Có lỗi
-          if (snapshot.hasError) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.error_outline, size: 60, color: Colors.red),
-                  const SizedBox(height: 10),
-                  Text("Lỗi kết nối: ${snapshot.error}", textAlign: TextAlign.center),
-                  const SizedBox(height: 10),
-                  ElevatedButton(
-                    onPressed: _loadMenu,
-                    child: const Text("Thử lại"),
-                  )
-                ],
-              ),
-            );
-          }
-
-          // 3. Danh sách trống
-          if (!snapshot.hasData || snapshot.data!.isEmpty) {
-            return const Center(
-              child: Text("Thực đơn chưa có món nào", style: TextStyle(fontSize: 18, color: Colors.grey)),
-            );
-          }
-
-          // 4. Hiển thị danh sách
-          final items = snapshot.data!;
-          return ListView.builder(
+      // --- BODY ---
+      body: Column(
+        children: [
+          // 1. THANH TÌM KIẾM
+          Container(
             padding: const EdgeInsets.all(12),
-            itemCount: items.length,
-            itemBuilder: (context, index) {
-              final item = items[index];
+            color: Colors.white,
+            child: TextField(
+              controller: _searchController,
+              decoration: InputDecoration(
+                hintText: "Tìm kiếm món ăn...",
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: IconButton(
+                  icon: const Icon(Icons.clear),
+                  onPressed: () {
+                    _searchController.clear();
+                    _loadMenu(); // Load lại toàn bộ khi xóa
+                  },
+                ),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(30)),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 0),
+              ),
+              onSubmitted: (value) => _loadMenu(value), // Tìm khi ấn Enter
+              textInputAction: TextInputAction.search,
+            ),
+          ),
 
-              // Xử lý null safety hiển thị
-              final String displayName = item.name ?? "Món chưa đặt tên";
-              final String displayImage = item.imageUrl ?? "";
-              final String displayDesc = item.description ?? "Chưa có mô tả";
+          // 2. DANH SÁCH MÓN ĂN
+          Expanded(
+            child: FutureBuilder<List<MenuItem>>(
+              future: _menuFuture,
+              builder: (context, snapshot) {
+                // Đang tải
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
 
-              return Card(
-                margin: const EdgeInsets.only(bottom: 16),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-                elevation: 4,
-                child: InkWell(
-                  onTap: () {
-                    // Chuyển sang màn hình chi tiết
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (c) => DetailScreen(item: item)),
+                // Có lỗi
+                if (snapshot.hasError) {
+                  return Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(Icons.error_outline, size: 60, color: Colors.red),
+                        const SizedBox(height: 10),
+                        Text("Lỗi: ${snapshot.error}", textAlign: TextAlign.center),
+                        const SizedBox(height: 10),
+                        ElevatedButton(
+                          onPressed: () => _loadMenu(),
+                          child: const Text("Thử lại"),
+                        )
+                      ],
+                    ),
+                  );
+                }
+
+                // Danh sách trống
+                if (!snapshot.hasData || snapshot.data!.isEmpty) {
+                  return const Center(
+                    child: Text("Không tìm thấy món nào", style: TextStyle(fontSize: 18, color: Colors.grey)),
+                  );
+                }
+
+                // Hiển thị danh sách
+                final items = snapshot.data!;
+                return ListView.builder(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: items.length,
+                  itemBuilder: (context, index) {
+                    final item = items[index];
+
+                    // Xử lý null safety
+                    final String displayName = item.name ?? "Món chưa đặt tên";
+                    final String displayImage = item.imageUrl ?? "";
+                    final String displayDesc = item.description ?? "Chưa có mô tả";
+
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 16),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                      elevation: 4,
+                      child: InkWell(
+                        onTap: () {
+                          // Chuyển sang màn hình chi tiết, TRUYỀN isAdmin
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (c) => DetailScreen(
+                                item: item, 
+                                isAdmin: isAdmin // <--- Truyền quyền vào để ẩn/hiện nút đặt
+                              )
+                            ),
+                          );
+                        },
+                        borderRadius: BorderRadius.circular(15),
+                        child: Row(
+                          children: [
+                            // --- ẢNH MÓN ---
+                            Hero(
+                              tag: 'img_${item.id}',
+                              child: Container(
+                                width: 100,
+                                height: 100,
+                                decoration: BoxDecoration(
+                                  color: Colors.orange[100],
+                                  borderRadius: const BorderRadius.horizontal(left: Radius.circular(15)),
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: const BorderRadius.horizontal(left: Radius.circular(15)),
+                                  child: displayImage.isNotEmpty
+                                      ? Image.network(
+                                          displayImage,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (c, e, s) => const Center(
+                                            child: Icon(Icons.broken_image, color: Colors.orange),
+                                          ),
+                                        )
+                                      : const Icon(Icons.fastfood, size: 40, color: Colors.orange),
+                                ),
+                              ),
+                            ),
+
+                            // --- THÔNG TIN CHI TIẾT ---
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    // Tên món
+                                    Text(
+                                      displayName,
+                                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    const SizedBox(height: 4),
+
+                                    // Mô tả ngắn
+                                    Text(
+                                      displayDesc,
+                                      style: const TextStyle(color: Colors.grey, fontSize: 12),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    const SizedBox(height: 8),
+
+                                    // Giá tiền & Icons
+                                    Row(
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          "${item.price.toStringAsFixed(0)} đ",
+                                          style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
+                                        ),
+                                        
+                                        // Icon Cay/Chay
+                                        Row(
+                                          children: [
+                                            if (item.isSpicy)
+                                              const Padding(
+                                                padding: EdgeInsets.only(left: 4),
+                                                child: Icon(Icons.local_fire_department, size: 20, color: Colors.red),
+                                              ),
+                                            if (item.isVegetarian)
+                                              const Padding(
+                                                padding: EdgeInsets.only(left: 4),
+                                                child: Icon(Icons.eco, size: 20, color: Colors.green),
+                                              ),
+                                          ],
+                                        )
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+
+                            // --- NÚT HÀNH ĐỘNG ---
+                            Padding(
+                              padding: const EdgeInsets.only(right: 12),
+                              child: isAdmin
+                                  ? IconButton(
+                                      // Admin: Nút Xóa
+                                      icon: const Icon(Icons.delete, color: Colors.red),
+                                      onPressed: () => _deleteItem(item.id),
+                                    )
+                                  : const Icon(Icons.arrow_forward_ios, size: 16, color: Colors.grey),
+                            ),
+                          ],
+                        ),
+                      ),
                     );
                   },
-                  borderRadius: BorderRadius.circular(15),
-                  child: Row(
-                    children: [
-                      // --- ẢNH MÓN ---
-                      Hero(
-                        tag: 'img_${item.id}',
-                        child: Container(
-                          width: 100,
-                          height: 100,
-                          decoration: BoxDecoration(
-                            color: Colors.orange[100],
-                            borderRadius: const BorderRadius.horizontal(left: Radius.circular(15)),
-                          ),
-                          child: ClipRRect(
-                            borderRadius: const BorderRadius.horizontal(left: Radius.circular(15)),
-                            child: displayImage.isNotEmpty
-                                ? Image.network(
-                                    displayImage,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (c, e, s) => const Center(
-                                      child: Icon(Icons.broken_image, color: Colors.orange),
-                                    ),
-                                  )
-                                : const Icon(Icons.fastfood, size: 40, color: Colors.orange),
-                          ),
-                        ),
-                      ),
-
-                      // --- THÔNG TIN CHI TIẾT ---
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              // Tên món
-                              Text(
-                                displayName,
-                                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: 4),
-
-                              // Mô tả ngắn
-                              Text(
-                                displayDesc,
-                                style: const TextStyle(color: Colors.grey, fontSize: 12),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: 8),
-
-                              // Giá tiền & Icons
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    "${item.price.toStringAsFixed(0)} đ",
-                                    style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
-                                  ),
-                                  
-                                  // Icon Cay/Chay
-                                  Row(
-                                    children: [
-                                      if (item.isSpicy)
-                                        const Padding(
-                                          padding: EdgeInsets.only(left: 4),
-                                          child: Icon(Icons.local_fire_department, size: 20, color: Colors.red),
-                                        ),
-                                      if (item.isVegetarian)
-                                        const Padding(
-                                          padding: EdgeInsets.only(left: 4),
-                                          child: Icon(Icons.eco, size: 20, color: Colors.green),
-                                        ),
-                                    ],
-                                  )
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-
-                      // --- NÚT HÀNH ĐỘNG ---
-                      Padding(
-                        padding: const EdgeInsets.only(right: 12),
-                        child: isAdmin
-                            ? IconButton(
-                                // Admin: Nút Xóa
-                                icon: const Icon(Icons.delete, color: Colors.red),
-                                onPressed: () => _deleteItem(item.id),
-                              )
-                            : const Icon(Icons.arrow_forward_ios, size: 16, color: Colors.grey),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          );
-        },
+                );
+              },
+            ),
+          ),
+        ],
       ),
 
       // --- FLOATING ACTION BUTTON (Nút Nổi) ---
@@ -334,6 +374,7 @@ class _MenuScreenState extends State<MenuScreen> {
             // Nếu đặt thành công -> Chuyển sang xem lịch sử
             if (result == true) {
               Navigator.push(
+                // ignore: use_build_context_synchronously
                 context,
                 MaterialPageRoute(builder: (c) => HistoryScreen(userId: widget.userId)),
               );

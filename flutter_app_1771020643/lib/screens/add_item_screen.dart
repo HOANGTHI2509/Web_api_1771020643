@@ -9,7 +9,6 @@ class AddItemScreen extends StatefulWidget {
 }
 
 class _AddItemScreenState extends State<AddItemScreen> {
-  final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _descController = TextEditingController();
   final _priceController = TextEditingController();
@@ -17,98 +16,110 @@ class _AddItemScreenState extends State<AddItemScreen> {
   
   String _category = "Main Course"; // Mặc định
   bool _isSpicy = false;
-  bool _isVegetarian = false;
+  bool _isVeg = false;
   bool _isLoading = false;
 
   void _submit() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_nameController.text.isEmpty || _priceController.text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Vui lòng nhập tên và giá!")));
+      return;
+    }
 
     setState(() => _isLoading = true);
 
-    final data = {
+    final success = await ApiService.addMenuItem({
       "name": _nameController.text,
       "description": _descController.text,
       "price": double.tryParse(_priceController.text) ?? 0,
-      "image_url": _imageController.text,
       "category": _category,
+      "image_url": _imageController.text,
       "is_spicy": _isSpicy,
-      "is_vegetarian": _isVegetarian,
+      "is_vegetarian": _isVeg,
+      "preparation_time": 15,
       "is_available": true
-    };
-
-    final success = await ApiService.addMenuItem(data);
+    });
 
     setState(() => _isLoading = false);
 
-    if (success && mounted) {
+    // --- SỬA LỖI: Async Gap ---
+    if (!mounted) return;
+
+    if (success) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Thêm món thành công!")));
-      Navigator.pop(context, true); // Trả về true để màn hình cũ reload
+      Navigator.pop(context, true); // Trả về true để reload list
     } else {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Lỗi khi thêm món!"), backgroundColor: Colors.red));
-      }
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Lỗi khi thêm món!"), backgroundColor: Colors.red));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text("Thêm Món Mới"), backgroundColor: Colors.red),
+      appBar: AppBar(title: const Text("Thêm Món Mới"), backgroundColor: Colors.red[800], foregroundColor: Colors.white),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            children: [
-              TextFormField(
-                controller: _nameController,
-                decoration: const InputDecoration(labelText: "Tên món ăn"),
-                validator: (v) => v!.isEmpty ? "Cần nhập tên" : null,
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          children: [
+            TextField(
+              controller: _nameController,
+              decoration: const InputDecoration(labelText: "Tên món ăn", border: OutlineInputBorder()),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _descController,
+              decoration: const InputDecoration(labelText: "Mô tả", border: OutlineInputBorder()),
+              maxLines: 2,
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _priceController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: "Giá tiền (VNĐ)", border: OutlineInputBorder(), suffixText: "đ"),
+            ),
+            const SizedBox(height: 10),
+            
+            // --- DROPDOWN ---
+            DropdownButtonFormField<String>(
+              initialValue: _category, // Dùng value để sync với biến _category
+              decoration: const InputDecoration(labelText: "Danh mục", border: OutlineInputBorder()),
+              items: ["Appetizer", "Main Course", "Dessert", "Beverage", "Soup"]
+                  .map((e) => DropdownMenuItem(value: e, child: Text(e)))
+                  .toList(),
+              onChanged: (v) => setState(() => _category = v!),
+            ),
+            
+            const SizedBox(height: 10),
+            TextField(
+              controller: _imageController,
+              decoration: const InputDecoration(labelText: "Link ảnh (URL)", border: OutlineInputBorder(), prefixIcon: Icon(Icons.link)),
+            ),
+            const SizedBox(height: 10),
+            
+            // --- SWITCHES ---
+            SwitchListTile(
+              title: const Text("Món Cay? 🌶️"),
+              value: _isSpicy,
+              onChanged: (v) => setState(() => _isSpicy = v),
+            ),
+            SwitchListTile(
+              title: const Text("Món Chay? 🌿"),
+              value: _isVeg,
+              onChanged: (v) => setState(() => _isVeg = v),
+            ),
+            
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: ElevatedButton(
+                onPressed: _isLoading ? null : _submit,
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.red[800]),
+                child: _isLoading 
+                  ? const CircularProgressIndicator(color: Colors.white) 
+                  : const Text("LƯU MÓN ĂN", style: TextStyle(color: Colors.white, fontSize: 16)),
               ),
-              TextFormField(
-                controller: _priceController,
-                decoration: const InputDecoration(labelText: "Giá (VNĐ)"),
-                keyboardType: TextInputType.number,
-                validator: (v) => v!.isEmpty ? "Cần nhập giá" : null,
-              ),
-              DropdownButtonFormField<String>(
-                value: _category,
-                decoration: const InputDecoration(labelText: "Danh mục"),
-                items: ["Appetizer", "Main Course", "Dessert", "Beverage", "Soup"]
-                    .map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
-                onChanged: (v) => setState(() => _category = v!),
-              ),
-              TextFormField(
-                controller: _descController,
-                decoration: const InputDecoration(labelText: "Mô tả"),
-                maxLines: 2,
-              ),
-              TextFormField(
-                controller: _imageController,
-                decoration: const InputDecoration(labelText: "Link ảnh (URL)"),
-              ),
-              SwitchListTile(
-                title: const Text("Món Cay?"),
-                value: _isSpicy,
-                onChanged: (v) => setState(() => _isSpicy = v),
-              ),
-              SwitchListTile(
-                title: const Text("Món Chay?"),
-                value: _isVegetarian,
-                onChanged: (v) => setState(() => _isVegetarian = v),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton(
-                  onPressed: _isLoading ? null : _submit,
-                  style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
-                  child: _isLoading ? const CircularProgressIndicator(color: Colors.white) : const Text("LƯU MÓN ĂN"),
-                ),
-              )
-            ],
-          ),
+            )
+          ],
         ),
       ),
     );

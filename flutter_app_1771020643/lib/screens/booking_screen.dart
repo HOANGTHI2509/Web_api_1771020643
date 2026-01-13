@@ -23,6 +23,7 @@ class _BookingScreenState extends State<BookingScreen> {
       lastDate: DateTime(2025),
     );
     if (date != null) {
+      if (!mounted) return; // Check mounted
       final time = await showTimePicker(context: context, initialTime: _selectedTime);
       if (time != null) {
         setState(() {
@@ -36,7 +37,6 @@ class _BookingScreenState extends State<BookingScreen> {
   void _submit() async {
     setState(() => _isLoading = true);
     
-    // Format ngày giờ gửi lên server (ISO 8601)
     final dt = DateTime(
       _selectedDate.year, _selectedDate.month, _selectedDate.day,
       _selectedTime.hour, _selectedTime.minute
@@ -50,11 +50,14 @@ class _BookingScreenState extends State<BookingScreen> {
 
     setState(() => _isLoading = false);
 
-    if (success && mounted) {
+    // --- SỬA LỖI: Check mounted trước khi dùng context ---
+    if (!mounted) return;
+
+    if (success) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Đặt bàn thành công!")));
-      Navigator.pop(context, true); // Quay về và reload
+      Navigator.pop(context, true);
     } else {
-      if(mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Lỗi đặt bàn"), backgroundColor: Colors.red));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Lỗi đặt bàn"), backgroundColor: Colors.red));
     }
   }
 
@@ -81,7 +84,7 @@ class _BookingScreenState extends State<BookingScreen> {
             const SizedBox(height: 15),
             TextField(
               controller: _requestController,
-              decoration: const InputDecoration(labelText: "Yêu cầu đặc biệt (Gần cửa sổ...)", border: OutlineInputBorder(), prefixIcon: Icon(Icons.note)),
+              decoration: const InputDecoration(labelText: "Yêu cầu đặc biệt", border: OutlineInputBorder(), prefixIcon: Icon(Icons.note)),
               maxLines: 2,
             ),
             const SizedBox(height: 30),
