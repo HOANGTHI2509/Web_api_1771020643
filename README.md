@@ -1,10 +1,10 @@
 # 🍽️ HỆ THỐNG QUẢN LÝ NHÀ HÀNG (Web API & Flutter App)
 
-> **BÀI THI KẾT THÚC HỌC PHẦN: LẬP TRÌNH WEB API & ỨNG DỤNG MOBILE**
+> **BÀI THI LẬP TRÌNH WEB API & ỨNG DỤNG MOBILE**
 >
-> 👨‍🎓 **Sinh viên thực hiện:** [ĐIỀN TÊN CỦA BẠN VÀO ĐÂY]
+> 👨‍🎓 **Sinh viên thực hiện:** Hoàng Văn Thi
 > 🆔 **Mã sinh viên:** 1771020643
-> 🏫 **Lớp:** [ĐIỀN LỚP CỦA BẠN VÀO ĐÂY]
+> 🏫 **Lớp:** CNTT 17 - 07
 
 ---
 
